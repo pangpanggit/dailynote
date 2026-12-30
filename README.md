@@ -6,21 +6,18 @@
 
 ## 글 쓰는 법
 
-1. [새 Issue](https://github.com/pangpanggit/dailynote/issues/new)를 엽니다.
-2. 제목과 내용을 씁니다. 사진은 끌어다 놓거나 붙여넣습니다.
-3. Labels에서 태그를 고릅니다. 안 골라도 됩니다.
-4. Create를 누르면 잠시 뒤 일기장에 올라옵니다.
+https://pangpanggit.github.io/dailynote/write/ 에서 블로그처럼 쓰고, 고치고, 내립니다. 처음 한 번만 화면에 나오는 순서대로 연결하면 됩니다.
 
-| 하고 싶은 것 | 방법 |
-|---|---|
-| 글 고치기 | Issue를 수정합니다 |
-| 일기장에서 내리기 | Issue를 닫습니다. Issue 자체는 계속 공개로 남습니다 |
-| 완전히 지우기 | Issue를 삭제합니다 |
-| 다른 일기로 잇기 | 글에 `#3`처럼 번호를 적습니다 |
-
-이 저장소는 공개라 Issue에 쓴 글과 사진은 누구나 볼 수 있습니다. 일기장에는 저장소 주인이 쓴 글만 올라갑니다.
+- 글은 이 저장소의 Issue로, 사진은 `images` 폴더로 저장됩니다. [Issue](https://github.com/pangpanggit/dailynote/issues)로 직접 써도 일기장에 올라옵니다.
+- 저장소 주인이 쓴, 열려 있는 Issue만 일기가 됩니다.
+- 이 저장소는 공개라 글과 사진은 누구나 볼 수 있습니다. 내린 글도 Issue에는 남습니다.
+- 연결 키는 쓴 사람의 브라우저에만 저장됩니다. 키를 저장소에 올리지 마세요.
 
 ## 바꾸는 법
 
 - 첫 화면 문구, 태그: `config.json`
 - 색: `assets/style.css` 맨 위
+
+## 쓴 것
+
+글쓰기 편집기: [TOAST UI Editor](https://github.com/nhn/tui.editor) 3.2.3 (MIT)
