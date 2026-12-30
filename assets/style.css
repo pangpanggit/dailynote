@@ -10,7 +10,7 @@ a{color:inherit;text-decoration:none}
 .wrap{width:min(100% - 40px,1040px);margin-inline:auto}
 
 /* 첫 화면 */
-.hero{position:relative;height:94svh;min-height:580px;max-height:1000px;overflow:hidden;background:#8f3d63}
+.hero{position:relative;height:max(94svh,52vw,580px);overflow:hidden;background:#8f3d63}
 .hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
 .hero>.wrap{position:relative}
 .nav{display:flex;justify-content:space-between;align-items:center;padding-top:14px;font-weight:600}
