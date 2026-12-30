@@ -6,7 +6,7 @@
   const { owner, repo, tags, template } = JSON.parse($('cfg').textContent);
   const API = 'https://api.github.com', KEY = 'dailynote-key';
   const RAW = `https://raw.githubusercontent.com/${owner}/${repo}/main/`;
-  let key = '', editor, editing = null, picked = [], known = [...tags], busy = false, loading = false, posts = [];
+  let key = '', editor, editing = null, draftId = '', picked = [], known = [...tags], busy = false, loading = false, posts = [];
   const photos = new Map(); // 화면용 blob 주소 → 아직 안 올린 사진
 
   const store = {
@@ -57,12 +57,17 @@
   db.catch(() => {});
   const draft = async (mode, k, v) => {
     try {
-      const s = (await db).transaction('drafts', mode === 'get' ? 'readonly' : 'readwrite').objectStore('drafts');
+      const s = (await db).transaction('drafts', /^(get|all)$/.test(mode) ? 'readonly' : 'readwrite').objectStore('drafts');
+      if (mode === 'all') return await new Promise((ok, no) => {
+        const out = [], q = s.openCursor();
+        q.onsuccess = () => { const c = q.result; if (!c) return ok(out); out.push({ id: c.key, ...c.value }); c.continue() };
+        q.onerror = () => no(q.error);
+      });
       const q = mode === 'get' ? s.get(k) : mode === 'put' ? s.put(v, k) : s.delete(k);
       return await new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) });
     } catch { return null }
   };
-  const slot = () => (editing ? `post-${editing.number}` : 'new');
+  const slot = () => (editing ? `post-${editing.number}` : draftId);
   const usedPhotos = md => [...photos].filter(([url]) => md.includes(url));
   let timer = 0, dirty = false;
   // 지금 상태를 바로 저장한다. by: 저장 버튼을 직접 눌렀는지
@@ -71,11 +76,12 @@
     if (!editor || busy || loading || (!dirty && !by)) return;
     dirty = false;
     const md = editor.getMarkdown(), title = $('title').value;
-    if (!title.trim() && !md.trim()) { say('msg', by ? '아직 쓴 내용이 없어요.' : ''); return void draft('delete', slot()) }
-    if (await draft('put', slot(), { title, md, picked, photos: usedPhotos(md) }) === null) {
+    if (!title.trim() && !md.trim()) { say('msg', by ? '아직 쓴 내용이 없어요.' : ''); await draft('delete', slot()); return drawBox() }
+    if (await draft('put', slot(), { title, md, picked, photos: usedPhotos(md), at: Date.now() }) === null) {
       dirty = true;
       return say('msg', '임시저장이 안 돼요. 나가기 전에 쓴 글을 복사해두세요.');
     }
+    drawBox();
     if (dirty || busy) return; // 저장하는 사이에 더 썼으면 다음 저장 때 알린다
     const at = new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
     say('msg', `임시저장됨 (${at}). 나갔다 와도 그대로 있어요.`);
@@ -173,10 +179,12 @@
   });
 
   /* ---------- 쓰기, 고치기 ---------- */
-  async function load(issue) {
+  // 새 글은 저마다 임시저장 자리(draftId)를 갖는다. id를 주면 그 글을 이어서 쓴다
+  async function load(issue, id) {
     await keep();
     loading = true;
     editing = issue || null;
+    if (!issue) draftId = id || `d-${Date.now()}`;
     const d = await draft('get', slot());
     let md = d?.md ?? issue?.body ?? '';
     for (const [old, blob] of d?.photos || []) { const url = URL.createObjectURL(blob); photos.set(url, blob); md = md.replaceAll(old, url) }
@@ -189,6 +197,7 @@
     $('cancel').hidden = !issue;
     say('msg', d ? '임시저장한 글을 불러왔어요. 이어서 쓰면 돼요.' : '');
     history.replaceState(null, '', issue ? `?n=${issue.number}` : location.pathname);
+    drawBox();
     setTimeout(() => { loading = false }, 50);
   }
   function setBusy(on) { busy = on; $('send').disabled = $('cancel').disabled = on; if ($('keep')) $('keep').disabled = on }
@@ -201,6 +210,7 @@
     if (!trimTemplate(editor.getMarkdown()).trim()) { say('msg', '내용을 한 줄이라도 적어주세요.'); return editor.focus() }
     clearTimeout(timer); dirty = false; setBusy(true);
     try {
+      const was0 = editing;
       const body = trimTemplate(await uploadPhotos(editor.getMarkdown())), was = slot();
       say('msg', '글을 저장하는 중이에요.');
       const saved = editing
@@ -208,7 +218,7 @@
         : await gh(`${R}/issues`, 'POST', { title, body, labels: picked });
       await draft('delete', was);
       setBusy(false);
-      await load(null);
+      await load(null, was0 ? draftId : '');
       posts = [saved, ...posts.filter(p => p.number !== saved.number)].sort((a, b) => b.number - a.number);
       drawMine();
       saved.state === 'open' ? follow(saved.number, saved.updated_at) : say('msg', '고친 내용을 저장했어요. 지금은 내린 글이라 일기장에는 안 보여요.');
@@ -217,7 +227,7 @@
       say('msg', `${err instanceof Fail ? err.message : '문제가 생겼어요. 다시 눌러주세요.'} 쓴 글은 그대로 있어요.`);
     }
   });
-  $('cancel').addEventListener('click', async () => { clearTimeout(timer); dirty = false; await draft('delete', slot()); load(null) });
+  $('cancel').addEventListener('click', async () => { clearTimeout(timer); dirty = false; await draft('delete', slot()); load(null, draftId) });
 
   // 일기장에 실제로 보일 때까지 기다렸다가 알려준다
   let watch = 0;
@@ -234,6 +244,43 @@
     }
     say('msg', '저장은 됐는데 일기장에 뜨는 게 늦어지고 있어요. 몇 분 뒤 다시 확인해주세요.');
   }
+
+  /* ---------- 임시보관함 ---------- */
+  const words = md => md.replace(/!\[[^\]]*\]\([^)]*\)|<br\s*\/?>|[#>*`~_]/g, ' ').replace(/\s+/g, ' ').trim();
+  let drawing = 0;
+  async function drawBox() {
+    const turn = ++drawing, all = (await draft('all')) || [];
+    if (turn !== drawing) return;
+    all.sort((a, b) => (b.at || 0) - (a.at || 0));
+    $('box').hidden = $('tobox').hidden = !all.length;
+    $('tobox').textContent = `임시보관함 ${all.length}`;
+    $('drafts').replaceChildren(...all.map(d => {
+      const row = document.createElement('div'), t = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
+      const n = +(d.id.match(/^post-(\d+)$/)?.[1] || 0), now = d.id === slot(), text = words(d.md);
+      row.className = 'item';
+      b.textContent = d.title.trim() || text.slice(0, 40) || '제목 없는 글';
+      s.textContent = [now && '지금 쓰는 중', n && '올린 글을 고치던 것', d.at && new Date(d.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }), d.photos?.length && `사진 ${d.photos.length}장`, d.title.trim() && text.slice(0, 40)].filter(Boolean).join(' · ');
+      t.append(b, s); row.append(t);
+      const btn = (label, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'ghost'; x.textContent = label; x.onclick = fn; row.append(x); return x };
+      if (!now) btn('이어서 쓰기', async () => {
+        if (busy) return;
+        const p = n && posts.find(x => x.number === n);
+        await (p ? load(p) : load(null, d.id));
+        scrollTo({ top: 0 }); editor.focus();
+      });
+      let armed = false;
+      const del = btn('지우기', async () => {
+        if (busy) return;
+        if (!armed) { armed = true; del.textContent = '정말 지울까요?'; setTimeout(() => { armed = false; del.textContent = '지우기' }, 4000); return }
+        if (d.id !== slot()) { await draft('delete', d.id); return drawBox() }
+        clearTimeout(timer); dirty = false;
+        await draft('delete', d.id);
+        await load(null, n ? draftId : '');
+      });
+      return row;
+    }));
+  }
+  $('fresh')?.addEventListener('click', async () => { if (busy) return; await load(null); say('msg', $('box').hidden ? '' : '새 글이에요. 쓰던 글은 임시보관함에 있어요.'); $('title').focus() });
 
   /* ---------- 내 글 ---------- */
   function drawMine() {
@@ -300,13 +347,16 @@
       z.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); e.stopPropagation(); addPhotos(f) } }, true);
     }
     drawTags();
+    // 마지막에 쓰던 새 글을 이어서 연다
+    const last = ((await draft('all')) || []).filter(d => !d.id.startsWith('post-')).sort((a, b) => (b.at || 0) - (a.at || 0))[0]?.id;
     const n = Number(new URLSearchParams(location.search).get('n'));
     try {
       await loadMine();
       const p = n && posts.find(x => x.number === n);
-      await load(p || null);
+      if (p) draftId = last || `d-${Date.now()}`;
+      await (p ? load(p) : load(null, last));
       if (n && !p) say('msg', '고칠 글을 찾지 못했어요. 새 글을 쓸 수 있어요.');
-    } catch (e) { await load(null); say('msg', e.message) }
+    } catch (e) { await load(null, last); say('msg', e.message) }
   }
   $('joinform').addEventListener('submit', async e => {
     e.preventDefault();
