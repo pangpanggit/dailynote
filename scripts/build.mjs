@@ -122,14 +122,14 @@ for (const i of issues) {
   const linked = (i.body_html || '').replace(new RegExp(`href="https://github\\.com/${repo}/issues/(\\d+)"`, 'gi'),
     (m, n) => (live.has(n) ? `href="../${n}/"` : m));
   const { html, first } = await saveImages(linked);
-  posts.push({ n: i.number, title: i.title, tags: i.labels.map(l => l.name ?? l), date: kst(i.created_at), html, first, text: plain(html), updated: i.updated_at });
+  posts.push({ n: i.number, title: i.title, tags: i.labels.map(l => l.name ?? l), date: kst(i.created_at), html, first, text: plain(html), lead: plain(html.replace(/<h([1-6])\b[\s\S]*?<\/h\1>/g, ' ')), updated: i.updated_at });
 }
 
 for (const [k, p] of posts.entries()) {
   const older = posts[k + 1], newer = posts[k - 1];
   await mkdir(`${out}/${p.n}`, { recursive: true });
   await writeFile(`${out}/${p.n}/index.html`, page({
-    title: `${p.title} | ${cfg.name}`, desc: cut(p.text, 120) || cfg.description, root: '../',
+    title: `${p.title} | ${cfg.name}`, desc: cut(p.lead, 120) || cfg.description, root: '../',
     body: `<header class="strip"><div class="wrap">${nav('../')}<h1>${esc(p.title)}</h1><p><time datetime="${p.date.iso}">${p.date.full}</time>${p.tags.length ? ` · ${esc(p.tags.join(', '))}` : ''}</p><a class="btn fix" href="../write/?n=${p.n}" data-owner hidden>고치기</a></div></header>
 <main class="wrap read"><article class="body">${p.html}</article>
 ${older || newer ? `<nav class="pn" aria-label="다른 일기">${older ? `<a href="../${older.n}/"><small>이전 일기</small>${esc(older.title)}</a>` : ''}${newer ? `<a class="nx" href="../${newer.n}/"><small>다음 일기</small>${esc(newer.title)}</a>` : ''}</nav>` : ''}</main>`,
@@ -137,7 +137,7 @@ ${older || newer ? `<nav class="pn" aria-label="다른 일기">${older ? `<a hre
 }
 
 const months = Map.groupBy ? Map.groupBy(posts, p => p.date.month) : posts.reduce((m, p) => m.set(p.date.month, [...(m.get(p.date.month) || []), p]), new Map());
-const row = p => `<a class="row" href="${p.n}/" data-tags="${esc(JSON.stringify(p.tags))}" data-text="${esc(`${p.title} ${p.tags.join(' ')} ${p.text}`.toLowerCase())}"><time datetime="${p.date.iso}">${p.date.day}</time><div><b>${esc(p.title)}</b><p>${esc(cut(p.text, 90))}</p>${p.tags.length ? `<span class="tg">${esc(p.tags.join(', '))}</span>` : ''}</div>${p.first ? `<img src="${p.first}" alt="" loading="lazy">` : ''}</a>`;
+const row = p => `<a class="row" href="${p.n}/" data-tags="${esc(JSON.stringify(p.tags))}" data-text="${esc(`${p.title} ${p.tags.join(' ')} ${p.text}`.toLowerCase())}"><time datetime="${p.date.iso}">${p.date.day}</time><div><b>${esc(p.title)}</b><p>${esc(cut(p.lead, 90))}</p>${p.tags.length ? `<span class="tg">${esc(p.tags.join(', '))}</span>` : ''}</div>${p.first ? `<img src="${p.first}" alt="" loading="lazy">` : ''}</a>`;
 const used = [...new Set([...cfg.tags, ...posts.flatMap(p => p.tags)])].filter(t => posts.some(p => p.tags.includes(t)));
 
 await writeFile(`${out}/index.html`, page({
@@ -168,7 +168,7 @@ await writeFile(`${out}/write/index.html`, page({
 <link rel="stylesheet" href="../assets/write.css">
 `,
   body: `<header class="strip thin"><div class="wrap">${nav('../')}</div></header>
-<script type="application/json" id="cfg">${JSON.stringify({ owner, repo: repo.split('/')[1], tags: cfg.tags }).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="cfg">${JSON.stringify({ owner, repo: repo.split('/')[1], tags: cfg.tags, template: cfg.template || [] }).replace(/</g, '\\u003c')}</script>
 <main class="desk">
 <section id="join" hidden>
   <h1>글쓰기 연결하기</h1>
