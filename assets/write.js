@@ -64,16 +64,34 @@
   };
   const slot = () => (editing ? `post-${editing.number}` : 'new');
   const usedPhotos = md => [...photos].filter(([url]) => md.includes(url));
-  let timer = 0;
+  let timer = 0, dirty = false;
+  // 지금 상태를 바로 저장한다. by: 저장 버튼을 직접 눌렀는지
+  async function keep(by) {
+    clearTimeout(timer);
+    if (!editor || busy || loading || (!dirty && !by)) return;
+    dirty = false;
+    const md = editor.getMarkdown(), title = $('title').value;
+    if (!title.trim() && !md.trim()) { say('msg', by ? '아직 쓴 내용이 없어요.' : ''); return void draft('delete', slot()) }
+    if (await draft('put', slot(), { title, md, picked, photos: usedPhotos(md) }) === null) {
+      dirty = true;
+      return say('msg', '임시저장이 안 돼요. 나가기 전에 쓴 글을 복사해두세요.');
+    }
+    if (dirty || busy) return; // 저장하는 사이에 더 썼으면 다음 저장 때 알린다
+    const at = new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+    say('msg', `임시저장됨 (${at}). 나갔다 와도 그대로 있어요.`);
+  }
   function changed() {
     if (busy || loading) return;
+    if (!dirty) say('msg', '저장하는 중...');
+    dirty = true;
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const md = editor.getMarkdown(), title = $('title').value;
-      if (!title.trim() && !md.trim()) return void draft('delete', slot());
-      if (await draft('put', slot(), { title, md, picked, photos: usedPhotos(md) }) !== null) say('msg', '이 브라우저에 임시저장했어요.');
-    }, 700);
+    timer = setTimeout(keep, 500);
   }
+  // 창을 닫거나 다른 앱으로 넘어가는 순간에도 저장한다
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keep() });
+  addEventListener('pagehide', () => keep());
+  addEventListener('beforeunload', e => { if (dirty || busy) { keep(); e.preventDefault() } });
+  $('keep')?.addEventListener('click', () => keep(true));
 
   /* ---------- 사진 ---------- */
   async function shrink(file) {
@@ -156,7 +174,7 @@
 
   /* ---------- 쓰기, 고치기 ---------- */
   async function load(issue) {
-    clearTimeout(timer);
+    await keep();
     loading = true;
     editing = issue || null;
     const d = await draft('get', slot());
@@ -169,11 +187,11 @@
     $('head').textContent = issue ? '글 고치기' : '글 쓰기';
     $('send').textContent = issue ? '고친 내용 올리기' : '올리기';
     $('cancel').hidden = !issue;
-    say('msg', d ? '쓰던 글을 불러왔어요.' : '');
+    say('msg', d ? '임시저장한 글을 불러왔어요. 이어서 쓰면 돼요.' : '');
     history.replaceState(null, '', issue ? `?n=${issue.number}` : location.pathname);
     setTimeout(() => { loading = false }, 50);
   }
-  function setBusy(on) { busy = on; $('send').disabled = $('cancel').disabled = on }
+  function setBusy(on) { busy = on; $('send').disabled = $('cancel').disabled = on; if ($('keep')) $('keep').disabled = on }
 
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
@@ -181,7 +199,7 @@
     const title = $('title').value.trim();
     if (!title) { say('msg', '제목을 적어주세요.'); return $('title').focus() }
     if (!trimTemplate(editor.getMarkdown()).trim()) { say('msg', '내용을 한 줄이라도 적어주세요.'); return editor.focus() }
-    clearTimeout(timer); setBusy(true);
+    clearTimeout(timer); dirty = false; setBusy(true);
     try {
       const body = trimTemplate(await uploadPhotos(editor.getMarkdown())), was = slot();
       say('msg', '글을 저장하는 중이에요.');
@@ -195,12 +213,11 @@
       drawMine();
       saved.state === 'open' ? follow(saved.number, saved.updated_at) : say('msg', '고친 내용을 저장했어요. 지금은 내린 글이라 일기장에는 안 보여요.');
     } catch (err) {
-      setBusy(false);
+      setBusy(false); dirty = true; loading = false; await keep();
       say('msg', `${err instanceof Fail ? err.message : '문제가 생겼어요. 다시 눌러주세요.'} 쓴 글은 그대로 있어요.`);
-      loading = false;
     }
   });
-  $('cancel').addEventListener('click', async () => { await draft('delete', slot()); load(null) });
+  $('cancel').addEventListener('click', async () => { clearTimeout(timer); dirty = false; await draft('delete', slot()); load(null) });
 
   // 일기장에 실제로 보일 때까지 기다렸다가 알려준다
   let watch = 0;
@@ -257,6 +274,7 @@
 
   /* ---------- 시작 ---------- */
   async function openDesk() {
+    navigator.storage?.persist?.().catch(() => {}); // 브라우저가 임시저장을 함부로 지우지 않게 부탁한다
     $('join').hidden = true; $('desk').hidden = false;
     if (!editor) {
       const photo = document.createElement('button');
