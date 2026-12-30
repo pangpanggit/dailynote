@@ -3,7 +3,7 @@
 // 연결 키는 이 브라우저(localStorage)에만 있고 api.github.com 말고는 어디에도 보내지 않는다.
 {
   const $ = id => document.getElementById(id);
-  const { owner, repo, tags } = JSON.parse($('cfg').textContent);
+  const { owner, repo, tags, template } = JSON.parse($('cfg').textContent);
   const API = 'https://api.github.com', KEY = 'dailynote-key';
   const RAW = `https://raw.githubusercontent.com/${owner}/${repo}/main/`;
   let key = '', editor, editing = null, picked = [], known = [...tags], busy = false, loading = false, posts = [];
@@ -116,6 +116,25 @@
     return md;
   }
 
+  /* ---------- 틀 ---------- */
+  // 칸 이름은 config.json의 template에서 바꾼다
+  function addTemplate() {
+    const now = editor.getMarkdown().trim();
+    if (template.every(t => now.includes(`### ${t}`))) return say('msg', '틀이 이미 들어가 있어요.');
+    editor.setMarkdown(`${now ? `${now}\n\n` : ''}${template.map(t => `### ${t}\n\n<br>\n`).join('\n')}`, false);
+    say('msg', '틀을 넣었어요. 안 채운 칸은 올릴 때 저절로 빠져요.');
+    changed();
+  }
+  // 제목만 있고 내용이 없는 틀 칸을 뺀다
+  const parts = md => md.split(/^(?=#{1,6} )/m);
+  const isEmptySlot = part => {
+    const [head, ...rest] = part.split('\n');
+    return template.includes(head.replace(/^### /, '').trim()) && !rest.join('').replace(/<br\s*\/?>/g, '').trim();
+  };
+  // 임시저장한 글을 다시 열 때, 빈 칸에도 글 쓸 줄이 있게 한다
+  const openSlots = md => parts(md).map(p => (isEmptySlot(p) ? `${p.split('\n')[0]}\n\n<br>\n\n` : p)).join('');
+  const trimTemplate = md => parts(md).filter(p => !isEmptySlot(p)).join('').replace(/(?:\s|<br\s*\/?>)+$/, '');
+
   /* ---------- 태그 ---------- */
   function drawTags() {
     $('ptags').replaceChildren(...known.map(t => {
@@ -146,7 +165,7 @@
     $('title').value = d?.title ?? issue?.title ?? '';
     picked = d?.picked ?? (issue?.labels || []).map(l => l.name);
     learn(picked); drawTags();
-    editor.setMarkdown(md, false);
+    editor.setMarkdown(openSlots(md), false);
     $('head').textContent = issue ? '글 고치기' : '글 쓰기';
     $('send').textContent = issue ? '고친 내용 올리기' : '올리기';
     $('cancel').hidden = !issue;
@@ -161,10 +180,10 @@
     if (busy) return;
     const title = $('title').value.trim();
     if (!title) { say('msg', '제목을 적어주세요.'); return $('title').focus() }
-    if (!editor.getMarkdown().trim()) { say('msg', '내용을 한 줄이라도 적어주세요.'); return editor.focus() }
+    if (!trimTemplate(editor.getMarkdown()).trim()) { say('msg', '내용을 한 줄이라도 적어주세요.'); return editor.focus() }
     clearTimeout(timer); setBusy(true);
     try {
-      const body = await uploadPhotos(editor.getMarkdown()), was = slot();
+      const body = trimTemplate(await uploadPhotos(editor.getMarkdown())), was = slot();
       say('msg', '글을 저장하는 중이에요.');
       const saved = editing
         ? await gh(`${R}/issues/${editing.number}`, 'PATCH', { title, body, labels: picked })
@@ -243,10 +262,13 @@
       const photo = document.createElement('button');
       photo.type = 'button'; photo.className = 'photo toastui-editor-toolbar-icons'; photo.style.backgroundImage = 'none'; photo.textContent = '사진 넣기';
       photo.onclick = () => $('file').click();
+      const frame = document.createElement('button');
+      frame.type = 'button'; frame.className = 'photo frame toastui-editor-toolbar-icons'; frame.style.backgroundImage = 'none'; frame.textContent = '틀 넣기';
+      frame.onclick = addTemplate;
       editor = new DiaryEditor({
         el: $('editor'), height: 'auto', minHeight: '360px', initialEditType: 'wysiwyg', hideModeSwitch: true, language: 'ko-KR', theme: 'dark',
         usageStatistics: false, autofocus: false, placeholder: '본 것, 느낀 것, 떠오른 해결 방법. 편하게 적어보세요.',
-        toolbarItems: [[{ name: 'photo', el: photo, tooltip: '사진 넣기' }], ['heading', 'bold', 'italic', 'strike'], ['quote', 'ul', 'ol', 'link'], ['code', 'codeblock']],
+        toolbarItems: [[{ name: 'photo', el: photo, tooltip: '사진 넣기' }, ...(template.length ? [{ name: 'frame', el: frame, tooltip: '상황부터 느낀 점까지 칸 넣기' }] : [])], ['heading', 'bold', 'italic', 'strike'], ['quote', 'ul', 'ol', 'link'], ['code', 'codeblock']],
         hooks: { addImageBlobHook: blob => { addPhotos([blob]); return false } },
       });
       editor.on('change', changed);

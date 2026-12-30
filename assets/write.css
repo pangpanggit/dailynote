@@ -43,6 +43,8 @@ button.btn{border:0}
 .toastui-editor-dark .toastui-editor-popup{background:var(--lift);border-color:#7b5574}
 .toastui-editor-mode-switch{display:none!important}
 button.photo{width:auto!important;padding:0 14px!important;margin:0 4px 0 0!important;align-self:center;border-radius:99px!important;background:#fff3e6!important;color:#4a2146!important;font-weight:600!important;font-size:15px!important;line-height:30px!important}
+button.photo.frame{background:none!important;color:var(--ink)!important;border:1px solid #7b5574!important;line-height:28px!important}
+button.photo.frame:hover{border-color:var(--sun)!important;color:var(--sun)!important}
 #drop .ProseMirror{min-height:360px;padding:22px 24px;font:17px/1.9 'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
 #drop .toastui-editor-contents{font:inherit;color:var(--ink)}
 #drop .toastui-editor-contents p{margin:0;color:var(--ink)}
