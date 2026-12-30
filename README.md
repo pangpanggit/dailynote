@@ -15,7 +15,7 @@ https://pangpanggit.github.io/dailynote/write/ 에서 블로그처럼 쓰고, �
 
 ## 바꾸는 법
 
-- 첫 화면 문구, 태그: `config.json`
+- 첫 화면 문구, 태그, 글 틀: `config.json`
 - 색: `assets/style.css` 맨 위
 
 ## 쓴 것
