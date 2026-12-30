@@ -5,6 +5,7 @@ on:
     types: [opened, edited, deleted, closed, reopened, labeled, unlabeled]
   push:
     branches: [main]
+    paths-ignore: ['images/**']
   workflow_dispatch:
 
 permissions:
