@@ -68,3 +68,5 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:4px 24px;justify-content:space-betw
 footer a{display:inline-flex;min-height:44px;align-items:center;color:var(--ink)}
 @media(max-width:620px){.row{grid-template-columns:36px minmax(0,1fr) auto;gap:4px 12px}.row time{font-size:23px}.row b{font-size:19px}.row img{width:76px;height:76px}.act{width:100%}#q{flex:1;width:auto}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+.fix{margin-top:18px;min-height:44px}
+.body img+br{display:none}

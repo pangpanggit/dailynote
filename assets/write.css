@@ -1,0 +1,67 @@
+.strip.thin{padding-bottom:14px}
+.desk{width:min(100% - 32px,820px);margin-inline:auto;padding-block:clamp(22px,4vw,40px) 80px}
+.desk h1{font-size:clamp(28px,4.4vw,38px);margin-bottom:12px}
+.desk button{font:inherit;cursor:pointer}
+.desk input{font:inherit;color:var(--ink)}
+button.btn{border:0}
+.btn:disabled{opacity:.55;cursor:default}
+.ghost{min-height:46px;padding:0 20px;border:1px solid #7b5574;border-radius:99px;background:none;color:var(--ink)}
+.ghost:hover{border-color:var(--sun);color:var(--sun)}
+.say{margin:0;color:var(--sun)}.say a{text-decoration:underline;text-underline-offset:4px}
+
+/* 처음 한 번 연결하기 */
+#join ol{padding-left:1.3em;margin:20px 0 26px}
+#join li{margin-bottom:16px;padding-left:6px}
+#join li::marker{color:var(--sun);font-weight:600}
+#join dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;margin:10px 0 0;padding:14px 18px;border-radius:12px;background:var(--lift)}
+#join dt{color:var(--soft)}#join dd{margin:0;font-weight:600}
+#join form{display:flex;flex-wrap:wrap;gap:10px}
+#key{flex:1 1 260px;height:48px;padding:0 18px;border:1px solid #7b5574;border-radius:99px;background:var(--lift)}
+.small{color:var(--soft);font-size:15px;margin:18px 0 0}
+
+/* 쓰기 */
+#head{margin:0;font:500 16px/1.5 'IBM Plex Sans KR',sans-serif;color:var(--soft)}
+#title{width:100%;padding:8px 0 14px;border:0;border-bottom:1px solid var(--line);background:none;font:700 clamp(26px,4.6vw,38px)/1.35 Hahmlet,serif}
+#title:focus{outline:0;border-color:var(--sun)}
+#title::placeholder,#newtag::placeholder{color:#a98aa6}
+.pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}
+.pick .tags{margin:0}
+#newtag{width:118px;height:44px;padding:0 16px;border:1px dashed #7b5574;border-radius:99px;background:none}
+#drop{position:relative}
+#drop.on::after{content:'여기에 놓으면 사진이 들어가요';position:absolute;inset:0;z-index:40;display:grid;place-items:center;border:2px dashed var(--sun);border-radius:14px;background:#24152ce8;color:var(--sun);font-weight:600}
+.bar{position:sticky;bottom:0;z-index:30;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 0;background:var(--bg);border-top:1px solid var(--line)}
+.bar .say{flex:1 1 200px}
+
+/* 편집기를 일기장 색으로 */
+.toastui-editor-defaultUI{border:1px solid var(--line)!important;border-radius:14px!important;font-family:inherit!important}
+.toastui-editor-dark .toastui-editor-defaultUI-toolbar{background:var(--lift);border-color:var(--line);border-radius:13px 13px 0 0;height:auto;min-height:52px;flex-wrap:wrap;padding:4px 12px}
+.toastui-editor-dark .toastui-editor-toolbar{height:auto;background:none}
+.toastui-editor-dark .toastui-editor-toolbar-icons{border-color:transparent;background-color:transparent}
+.toastui-editor-dark .toastui-editor-toolbar-icons:not(:disabled):hover,.toastui-editor-dark .toastui-editor-toolbar-icons:not(:disabled).active{background-color:#54354f;border-color:#7b5574}
+.toastui-editor-dark .toastui-editor-toolbar-divider{background:var(--line)}
+.toastui-editor-dark .toastui-editor-main,.toastui-editor-dark .toastui-editor-ww-container,.toastui-editor-dark .ProseMirror{background:transparent;color:var(--ink)}
+.toastui-editor-dark .toastui-editor-popup{background:var(--lift);border-color:#7b5574}
+.toastui-editor-mode-switch{display:none!important}
+button.photo{width:auto!important;padding:0 14px!important;margin:0 4px 0 0!important;align-self:center;border-radius:99px!important;background:#fff3e6!important;color:#4a2146!important;font-weight:600!important;font-size:15px!important;line-height:30px!important}
+#drop .ProseMirror{min-height:360px;padding:22px 24px;font:17px/1.9 'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+#drop .toastui-editor-contents{font:inherit;color:var(--ink)}
+#drop .toastui-editor-contents p{margin:0;color:var(--ink)}
+#drop .toastui-editor-contents :is(h1,h2,h3,h4){border:0;color:var(--ink);font-family:Hahmlet,serif;margin:1.2em 0 .5em}
+#drop .toastui-editor-contents blockquote{border:0;padding:0;margin:0 0 1em;font:500 21px/1.65 Hahmlet,serif;color:var(--sun)}
+#drop .toastui-editor-contents blockquote :is(p,ul,ol){color:inherit}
+#drop .toastui-editor-contents a{color:var(--sun)}
+#drop .toastui-editor-contents img{display:block;max-width:100%;max-height:520px;border-radius:14px;margin:6px 0}
+#drop .toastui-editor-contents pre{background:var(--dark);border-radius:12px}
+#drop .toastui-editor-contents code{background:var(--lift);color:#ffd9a8}#drop .toastui-editor-contents pre code{background:none;color:var(--ink)}
+#drop .placeholder{color:#a98aa6!important}
+
+/* 내 글 */
+#mine h2{font-size:26px;margin:44px 0 6px}
+.item{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
+.item div{flex:1 1 240px}
+.item b{font:700 18px/1.4 Hahmlet,serif}.item small{display:block;color:var(--soft);font-size:14px}
+.item .ghost{min-height:44px;padding:0 16px;font-size:15px}
+.off b{color:var(--soft)}
+.foot{margin-top:30px}
+.quit{min-height:44px;padding:0;border:0;background:none;color:var(--soft);text-decoration:underline;text-underline-offset:4px}
+@media(max-width:620px){#drop .ProseMirror{padding:18px 16px;min-height:300px}.bar .say{flex-basis:100%}}

@@ -1,0 +1,284 @@
+// 일기장 글쓰기 화면
+// 글은 이 저장소의 Issue로, 사진은 images 폴더로 저장된다. 저장은 브라우저에서 GitHub로 바로 한다.
+// 연결 키는 이 브라우저(localStorage)에만 있고 api.github.com 말고는 어디에도 보내지 않는다.
+{
+  const $ = id => document.getElementById(id);
+  const { owner, repo, tags } = JSON.parse($('cfg').textContent);
+  const API = 'https://api.github.com', KEY = 'dailynote-key';
+  const RAW = `https://raw.githubusercontent.com/${owner}/${repo}/main/`;
+  let key = '', editor, editing = null, picked = [], known = [...tags], busy = false, loading = false, posts = [];
+  const photos = new Map(); // 화면용 blob 주소 → 아직 안 올린 사진
+
+  const store = {
+    get: k => { try { return localStorage.getItem(k) || '' } catch { return '' } },
+    set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch {} },
+  };
+  const say = (id, text, link) => {
+    $(id).textContent = text;
+    if (link) { const a = document.createElement('a'); a.href = link.href; a.textContent = link.text; $(id).append(' ', a) }
+  };
+
+  /* ---------- GitHub에 저장하고 읽기 ---------- */
+  class Fail extends Error {}
+  async function gh(path, method = 'GET', body, token = key) {
+    let r;
+    try {
+      r = await fetch(API + path, {
+        method, cache: 'no-store', body: body && JSON.stringify(body),
+        headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'x-github-api-version': '2022-11-28' },
+      });
+    } catch { throw new Fail('인터넷 연결을 확인하고 다시 눌러주세요.') }
+    if (r.ok) return r.status === 204 ? null : r.json();
+    const e = new Fail(r.status === 401 ? '연결 키가 만료됐거나 잘못됐어요. 아래 "연결 끊기"를 누르고 다시 연결해주세요.'
+      : r.status === 403 || r.status === 404 ? '이 키로는 저장할 수 없어요. 키를 만들 때 고른 저장소와 권한을 확인해주세요.'
+      : `GitHub가 저장을 받지 못했어요 (${r.status}). 잠시 뒤 다시 눌러주세요.`);
+    e.status = r.status;
+    throw e;
+  }
+  const R = `/repos/${owner}/${repo}`;
+
+  // 실제로 글과 사진을 저장할 수 있는 키인지, 흔적이 남지 않는 요청으로 확인한다.
+  async function check(token) {
+    if (/^gh[pousr]_/.test(token)) throw new Fail('이 키는 다른 저장소까지 건드릴 수 있어서 쓰지 않아요. 1번 버튼으로 dailynote 전용 키를 만들어주세요.');
+    if (!token.startsWith('github_pat_')) throw new Fail('키는 github_pat_ 으로 시작해요. 처음부터 끝까지 복사됐는지 확인해주세요.');
+    const me = await gh('/user', 'GET', null, token).catch(e => { throw e.status === 401 ? new Fail('GitHub가 이 키를 모른다고 해요. 다시 복사해서 붙여넣어 주세요.') : e });
+    if (me.login.toLowerCase() !== owner.toLowerCase()) throw new Fail(`${owner} 계정의 키만 쓸 수 있어요.`);
+    const denied = what => e => { throw [403, 404].includes(e.status) ? new Fail(`${what} 권한이 빠졌어요. 저장소로 ${repo}를 골랐는지, ${what}가 Read and write인지 확인해주세요.`) : e };
+    await gh(`${R}/labels`, 'POST', { name: tags[0], color: 'ffab6b' }, token).catch(e => e.status === 422 || denied('Issues')(e)); // 422: 이미 있음
+    await gh(`${R}/git/blobs`, 'POST', { content: '', encoding: 'utf-8' }, token).catch(denied('Contents'));
+  }
+
+  /* ---------- 임시저장 (이 브라우저에만) ---------- */
+  const db = new Promise((ok, no) => {
+    const q = indexedDB.open('dailynote', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('drafts');
+    q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
+  });
+  db.catch(() => {});
+  const draft = async (mode, k, v) => {
+    try {
+      const s = (await db).transaction('drafts', mode === 'get' ? 'readonly' : 'readwrite').objectStore('drafts');
+      const q = mode === 'get' ? s.get(k) : mode === 'put' ? s.put(v, k) : s.delete(k);
+      return await new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) });
+    } catch { return null }
+  };
+  const slot = () => (editing ? `post-${editing.number}` : 'new');
+  const usedPhotos = md => [...photos].filter(([url]) => md.includes(url));
+  let timer = 0;
+  function changed() {
+    if (busy || loading) return;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const md = editor.getMarkdown(), title = $('title').value;
+      if (!title.trim() && !md.trim()) return void draft('delete', slot());
+      if (await draft('put', slot(), { title, md, picked, photos: usedPhotos(md) }) !== null) say('msg', '이 브라우저에 임시저장했어요.');
+    }, 700);
+  }
+
+  /* ---------- 사진 ---------- */
+  async function shrink(file) {
+    if (file.type === 'image/gif') { if (file.size > 8e6) throw new Fail('움직이는 사진은 8MB까지 넣을 수 있어요.'); return file }
+    let b;
+    try { b = await createImageBitmap(file, { imageOrientation: 'from-image' }) }
+    catch { throw new Fail('이 사진은 열 수 없어요. JPG나 PNG로 바꿔서 다시 넣어주세요.') }
+    // 다시 그려서 저장하므로 폰 사진에 들어 있는 위치 정보가 빠진다
+    const k = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+    c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+    c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+    const make = (t, q) => new Promise(ok => c.toBlob(ok, t, q));
+    const png = file.type === 'image/png' && await make('image/png');
+    return png && png.size < 2e6 ? png : make('image/jpeg', .88);
+  }
+  async function addPhotos(files) {
+    const list = [...files].filter(f => f.type.startsWith('image/') || /\.hei[cf]$/i.test(f.name));
+    for (const f of list) {
+      try {
+        const blob = await shrink(f), url = URL.createObjectURL(blob);
+        photos.set(url, blob);
+        editor.exec('addImage', { imageUrl: url, altText: '사진' });
+        editor.insertText('\n'); // 사진마다 한 줄씩
+      } catch (e) { return say('msg', e.message) }
+    }
+  }
+  const base64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob) });
+  async function uploadPhotos(md) {
+    const list = usedPhotos(md);
+    for (const [i, [url, blob]] of list.entries()) {
+      say('msg', `사진을 올리는 중이에요 (${i + 1}/${list.length})`);
+      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' }[blob.type];
+      const path = `images/${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;
+      await gh(`${R}/contents/${path}`, 'PUT', { message: '일기 사진 추가', content: await base64(blob), branch: 'main' });
+      md = md.replaceAll(url, RAW + path);
+      // 중간에 끊겨도 같은 사진을 두 번 올리지 않도록 바로 바꿔둔다
+      photos.delete(url);
+      loading = true; editor.setMarkdown(editor.getMarkdown().replaceAll(url, RAW + path), false); loading = false;
+    }
+    return md;
+  }
+
+  /* ---------- 태그 ---------- */
+  function drawTags() {
+    $('ptags').replaceChildren(...known.map(t => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', picked.includes(t));
+      b.onclick = () => { picked = picked.includes(t) ? picked.filter(x => x !== t) : [...picked, t]; drawTags(); changed(); [...$('ptags').children].find(x => x.textContent === t).focus() };
+      return b;
+    }));
+  }
+  const learn = list => { for (const t of list) if (!known.includes(t)) known.push(t) };
+  $('newtag').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const t = e.target.value.replace(/[#,]/g, '').trim().slice(0, 30);
+    if (!t) return;
+    learn([t]); if (!picked.includes(t)) picked.push(t);
+    e.target.value = ''; drawTags(); changed();
+  });
+
+  /* ---------- 쓰기, 고치기 ---------- */
+  async function load(issue) {
+    clearTimeout(timer);
+    loading = true;
+    editing = issue || null;
+    const d = await draft('get', slot());
+    let md = d?.md ?? issue?.body ?? '';
+    for (const [old, blob] of d?.photos || []) { const url = URL.createObjectURL(blob); photos.set(url, blob); md = md.replaceAll(old, url) }
+    $('title').value = d?.title ?? issue?.title ?? '';
+    picked = d?.picked ?? (issue?.labels || []).map(l => l.name);
+    learn(picked); drawTags();
+    editor.setMarkdown(md, false);
+    $('head').textContent = issue ? '글 고치기' : '글 쓰기';
+    $('send').textContent = issue ? '고친 내용 올리기' : '올리기';
+    $('cancel').hidden = !issue;
+    say('msg', d ? '쓰던 글을 불러왔어요.' : '');
+    history.replaceState(null, '', issue ? `?n=${issue.number}` : location.pathname);
+    setTimeout(() => { loading = false }, 50);
+  }
+  function setBusy(on) { busy = on; $('send').disabled = $('cancel').disabled = on }
+
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (busy) return;
+    const title = $('title').value.trim();
+    if (!title) { say('msg', '제목을 적어주세요.'); return $('title').focus() }
+    if (!editor.getMarkdown().trim()) { say('msg', '내용을 한 줄이라도 적어주세요.'); return editor.focus() }
+    clearTimeout(timer); setBusy(true);
+    try {
+      const body = await uploadPhotos(editor.getMarkdown()), was = slot();
+      say('msg', '글을 저장하는 중이에요.');
+      const saved = editing
+        ? await gh(`${R}/issues/${editing.number}`, 'PATCH', { title, body, labels: picked })
+        : await gh(`${R}/issues`, 'POST', { title, body, labels: picked });
+      await draft('delete', was);
+      setBusy(false);
+      await load(null);
+      posts = [saved, ...posts.filter(p => p.number !== saved.number)].sort((a, b) => b.number - a.number);
+      drawMine();
+      saved.state === 'open' ? follow(saved.number, saved.updated_at) : say('msg', '고친 내용을 저장했어요. 지금은 내린 글이라 일기장에는 안 보여요.');
+    } catch (err) {
+      setBusy(false);
+      say('msg', `${err instanceof Fail ? err.message : '문제가 생겼어요. 다시 눌러주세요.'} 쓴 글은 그대로 있어요.`);
+      loading = false;
+    }
+  });
+  $('cancel').addEventListener('click', async () => { await draft('delete', slot()); load(null) });
+
+  // 일기장에 실제로 보일 때까지 기다렸다가 알려준다
+  let watch = 0;
+  async function follow(n, updated) {
+    const mine = ++watch, gone = !updated;
+    say('msg', gone ? '일기장에서 내리는 중이에요. 1분쯤 걸려요.' : '저장했어요. 일기장에 올라가는 중이에요. 1분쯤 걸려요.');
+    for (let i = 0; i < 45; i++) {
+      await new Promise(ok => setTimeout(ok, 5000));
+      if (mine !== watch) return;
+      try {
+        const live = await (await fetch(`../state.json?t=${Date.now()}`, { cache: 'no-store' })).json();
+        if (gone ? !(n in live) : live[n] >= updated) return say('msg', gone ? '일기장에서 내렸어요.' : '일기장에 올라갔어요.', gone ? null : { href: `../${n}/?t=${Date.now()}`, text: '보러 가기' });
+      } catch {}
+    }
+    say('msg', '저장은 됐는데 일기장에 뜨는 게 늦어지고 있어요. 몇 분 뒤 다시 확인해주세요.');
+  }
+
+  /* ---------- 내 글 ---------- */
+  function drawMine() {
+    $('list').replaceChildren(...posts.map(p => {
+      const row = document.createElement('div'), t = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
+      row.className = p.state === 'open' ? 'item' : 'item off';
+      b.textContent = p.title;
+      s.textContent = [new Date(p.created_at).toLocaleDateString('ko-KR', { dateStyle: 'long', timeZone: 'Asia/Seoul' }), p.labels.map(l => l.name).join(', '), p.state === 'open' ? '' : '내린 글'].filter(Boolean).join(' · ');
+      t.append(b, s);
+      const btn = (text, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'ghost'; x.textContent = text; x.onclick = fn; return x };
+      row.append(t, btn('고치기', async () => { if (busy) return; await load(p); scrollTo({ top: 0 }); $('title').focus() }));
+      let armed = false;
+      const toggle = btn(p.state === 'open' ? '내리기' : '다시 올리기', async () => {
+        if (busy) return;
+        if (p.state === 'open' && !armed) { armed = true; toggle.textContent = '정말 내릴까요?'; setTimeout(() => { armed = false; toggle.textContent = '내리기' }, 4000); return }
+        toggle.disabled = true;
+        try {
+          const x = await gh(`${R}/issues/${p.number}`, 'PATCH', { state: p.state === 'open' ? 'closed' : 'open' });
+          posts = posts.map(q => (q.number === x.number ? x : q)); drawMine();
+          follow(x.number, x.state === 'open' ? x.updated_at : null);
+        } catch (e) { toggle.disabled = false; say('msg', e.message) }
+      });
+      row.append(toggle);
+      return row;
+    }));
+    $('empty').hidden = posts.length > 0;
+  }
+  async function loadMine() {
+    const all = [];
+    for (let page = 1; ; page++) {
+      const l = await gh(`${R}/issues?state=all&creator=${owner}&per_page=100&page=${page}`);
+      all.push(...l.filter(p => !p.pull_request));
+      if (l.length < 100) break;
+    }
+    posts = all; learn(all.flatMap(p => p.labels.map(l => l.name)));
+    drawTags(); drawMine();
+  }
+
+  /* ---------- 시작 ---------- */
+  async function openDesk() {
+    $('join').hidden = true; $('desk').hidden = false;
+    if (!editor) {
+      const photo = document.createElement('button');
+      photo.type = 'button'; photo.className = 'photo toastui-editor-toolbar-icons'; photo.style.backgroundImage = 'none'; photo.textContent = '사진 넣기';
+      photo.onclick = () => $('file').click();
+      editor = new DiaryEditor({
+        el: $('editor'), height: 'auto', minHeight: '360px', initialEditType: 'wysiwyg', hideModeSwitch: true, language: 'ko-KR', theme: 'dark',
+        usageStatistics: false, autofocus: false, placeholder: '본 것, 느낀 것, 떠오른 해결 방법. 편하게 적어보세요.',
+        toolbarItems: [[{ name: 'photo', el: photo, tooltip: '사진 넣기' }], ['heading', 'bold', 'italic', 'strike'], ['quote', 'ul', 'ol', 'link'], ['code', 'codeblock']],
+        hooks: { addImageBlobHook: blob => { addPhotos([blob]); return false } },
+      });
+      editor.on('change', changed);
+      $('title').addEventListener('input', changed);
+      $('title').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editor.focus() } });
+      $('file').addEventListener('change', async e => { const f = [...e.target.files]; e.target.value = ''; await addPhotos(f) });
+      const z = $('drop'), has = e => [...(e.dataTransfer?.types || [])].includes('Files');
+      z.addEventListener('dragover', e => { if (has(e)) { e.preventDefault(); z.classList.add('on') } });
+      z.addEventListener('dragleave', e => { if (!z.contains(e.relatedTarget)) z.classList.remove('on') });
+      z.addEventListener('drop', e => { if (!has(e)) return; e.preventDefault(); e.stopPropagation(); z.classList.remove('on'); addPhotos(e.dataTransfer.files) }, true);
+      z.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); e.stopPropagation(); addPhotos(f) } }, true);
+    }
+    drawTags();
+    const n = Number(new URLSearchParams(location.search).get('n'));
+    try {
+      await loadMine();
+      const p = n && posts.find(x => x.number === n);
+      await load(p || null);
+      if (n && !p) say('msg', '고칠 글을 찾지 못했어요. 새 글을 쓸 수 있어요.');
+    } catch (e) { await load(null); say('msg', e.message) }
+  }
+  $('joinform').addEventListener('submit', async e => {
+    e.preventDefault();
+    const t = $('key').value.trim();
+    if (!t) return say('joinmsg', '만든 키를 붙여넣어 주세요.');
+    $('joinbtn').disabled = true; say('joinmsg', '확인하는 중이에요.');
+    try { await check(t); key = t; store.set(KEY, t); $('key').value = ''; say('joinmsg', ''); await openDesk() }
+    catch (err) { say('joinmsg', err.message || '확인하지 못했어요. 다시 눌러주세요.') }
+    $('joinbtn').disabled = false;
+  });
+  $('leave').addEventListener('click', () => { store.set(KEY, ''); key = ''; location.href = location.pathname });
+
+  key = store.get(KEY);
+  if (key) openDesk(); else $('join').hidden = false;
+}
