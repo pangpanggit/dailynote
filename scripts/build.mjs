@@ -1,7 +1,7 @@
 // GitHub Issues에 쓴 글을 읽어서 _site 폴더에 일기장을 만든다. 설치할 패키지는 없다.
 // - 저장소 주인이 쓴, 열려 있는 Issue만 일기가 된다. 다른 사람이 쓴 Issue는 무시한다.
 // - 사진은 사이트 안으로 복사한다. GitHub가 주는 사진 주소는 금방 만료될 수 있기 때문이다.
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 const repo = process.env.GITHUB_REPOSITORY || 'pangpanggit/dailynote';
@@ -84,7 +84,13 @@ const kst = iso => {
 const plain = html => unesc(html.replace(/<pre[\s\S]*?<\/pre>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
 
-const page = ({ title, desc, root, body, head = '' }) => `<!DOCTYPE html>
+// 파일이 바뀌면 주소도 바뀌게 해서, 브라우저가 옛날 파일을 쓰지 않게 한다
+const stamp = {};
+for (const f of await readdir('assets', { recursive: true })) {
+  if (/\.(js|css|svg)$/.test(f)) stamp[f.replaceAll('\\', '/')] = createHash('sha256').update(await readFile(`assets/${f}`)).digest('hex').slice(0, 8);
+}
+const page = o => layout(o).replace(/((?:href|src)="[^"]*?assets\/)([\w./-]+)"/g, (m, a, f) => (stamp[f] ? `${a}${f}?v=${stamp[f]}"` : m));
+const layout = ({ title, desc, root, body, head = '' }) => `<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -190,7 +196,7 @@ await writeFile(`${out}/write/index.html`, page({
     <div class="pick"><div id="ptags" class="tags" role="group" aria-label="태그"></div><input id="newtag" type="text" placeholder="새 태그" aria-label="새 태그, Enter로 추가" enterkeyhint="done"></div>
     <div id="drop"><div id="editor"></div></div>
     <input id="file" type="file" accept="image/*" multiple hidden>
-    <div class="bar"><p class="say" id="msg" role="status"></p><button type="button" class="ghost" id="cancel" hidden>고치기 취소</button><button class="btn" id="send">올리기</button></div>
+    <div class="bar"><p class="say" id="msg" role="status"></p><button type="button" class="ghost" id="cancel" hidden>고치기 취소</button><button type="button" class="ghost" id="keep">임시저장</button><button class="btn" id="send">올리기</button></div>
   </form>
   <section id="mine"><h2>내 글</h2><p class="small" id="empty" hidden>아직 쓴 글이 없어요.</p><div id="list"></div>
   <p class="small">내린 글은 일기장에서만 사라지고 GitHub 기록에는 공개로 남아요. 완전히 지우려면 <a href="https://github.com/${esc(repo)}/issues?q=is%3Aissue" target="_blank" rel="noopener"><u>GitHub에서 삭제</u></a>해주세요.</p></section>
