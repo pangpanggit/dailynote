@@ -191,13 +191,14 @@ await writeFile(`${out}/write/index.html`, page({
 </section>
 <section id="desk" hidden>
   <form id="form">
-    <h1 id="head">글 쓰기</h1>
+    <div class="headrow"><h1 id="head">글 쓰기</h1><a href="#box" class="quit" id="tobox" hidden></a><button type="button" class="quit" id="fresh">새 글</button></div>
     <input id="title" type="text" maxlength="200" autocomplete="off" placeholder="제목" aria-label="제목">
     <div class="pick"><div id="ptags" class="tags" role="group" aria-label="태그"></div><input id="newtag" type="text" placeholder="새 태그" aria-label="새 태그, Enter로 추가" enterkeyhint="done"></div>
     <div id="drop"><div id="editor"></div></div>
     <input id="file" type="file" accept="image/*" multiple hidden>
     <div class="bar"><p class="say" id="msg" role="status"></p><button type="button" class="ghost" id="cancel" hidden>고치기 취소</button><button type="button" class="ghost" id="keep">임시저장</button><button class="btn" id="send">올리기</button></div>
   </form>
+  <section id="box" hidden><h2>임시보관함</h2><p class="small">이 브라우저에만 있고 다른 사람은 볼 수 없어요.</p><div id="drafts"></div></section>
   <section id="mine"><h2>내 글</h2><p class="small" id="empty" hidden>아직 쓴 글이 없어요.</p><div id="list"></div>
   <p class="small">내린 글은 일기장에서만 사라지고 GitHub 기록에는 공개로 남아요. 완전히 지우려면 <a href="https://github.com/${esc(repo)}/issues?q=is%3Aissue" target="_blank" rel="noopener"><u>GitHub에서 삭제</u></a>해주세요.</p></section>
   <p class="foot"><button type="button" class="quit" id="leave">이 브라우저에서 연결 끊기</button></p>
