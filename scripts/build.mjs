@@ -74,6 +74,7 @@ async function saveImages(html) {
   }
   // GitHub는 사진을 원본 링크로 감싼다. 링크는 벗기고 사진만 남긴다.
   html = html.replace(/<a\b[^>]*>\s*(<img\b[^>]*>)\s*<\/a>/g, '$1').replace(/<img /g, '<img loading="lazy" ');
+  html = html.replace(/<li>\s*(?:<p>\s*<\/p>|<br\s*\/?>)?\s*<\/li>\s*/g, ''); // 내용 없는 목록 점은 뺀다
   return { html, first };
 }
 
@@ -143,13 +144,14 @@ ${older || newer ? `<nav class="pn" aria-label="다른 일기">${older ? `<a hre
 }
 
 const months = Map.groupBy ? Map.groupBy(posts, p => p.date.month) : posts.reduce((m, p) => m.set(p.date.month, [...(m.get(p.date.month) || []), p]), new Map());
+const state = JSON.stringify(Object.fromEntries(posts.map(p => [p.n, p.updated])));
 const row = p => `<a class="row" href="${p.n}/" data-tags="${esc(JSON.stringify(p.tags))}" data-text="${esc(`${p.title} ${p.tags.join(' ')} ${p.text}`.toLowerCase())}"><time datetime="${p.date.iso}">${p.date.day}</time><div><b>${esc(p.title)}</b><p>${esc(cut(p.lead, 90))}</p>${p.tags.length ? `<span class="tg">${esc(p.tags.join(', '))}</span>` : ''}</div>${p.first ? `<img src="${p.first}" alt="" loading="lazy">` : ''}</a>`;
 const used = [...new Set([...cfg.tags, ...posts.flatMap(p => p.tags)])].filter(t => posts.some(p => p.tags.includes(t)));
 
 await writeFile(`${out}/index.html`, page({
   title: `${cfg.name} | ${owner}`, desc: cfg.description, root: './',
   body: `<header class="hero"><img src="assets/city.svg" alt=""><div class="wrap">${nav('./')}<h1>${cfg.headline.map(esc).join('<br>')}</h1><a class="btn go" href="#diary">일기 보기</a></div></header>
-<main id="diary" class="wrap">
+<main id="diary" class="wrap" data-state="${esc(state)}">
 <div class="top"><h2>일기</h2><div class="act">${posts.length ? '<input id="q" type="search" placeholder="일기 검색" aria-label="일기 검색">' : ''}<a class="btn" href="write/" data-owner hidden>글 쓰기</a></div></div>
 ${used.length ? `<div id="tags" class="tags" role="group" aria-label="태그로 거르기">${['전체', ...used].map((t, k) => `<button type="button" data-t="${k ? esc(t) : ''}" aria-pressed="${!k}">${esc(t)}</button>`).join('')}</div>` : ''}
 ${[...months].map(([m, ps]) => `<section class="month"><h3>${m}</h3>${ps.map(row).join('\n')}</section>`).join('\n')}
@@ -162,7 +164,7 @@ await writeFile(`${out}/404.html`, page({
   body: `<header class="strip"><div class="wrap">${nav(`/${repo.split('/')[1]}/`)}<h1>여기엔 일기가 없어요</h1><p>글이 내려갔거나 주소가 바뀌었을 수 있어요.</p></div></header>`,
 }));
 // 글쓰기 화면이 "일기장에 올라갔는지" 확인할 때 읽는다
-await writeFile(`${out}/state.json`, JSON.stringify(Object.fromEntries(posts.map(p => [p.n, p.updated]))));
+await writeFile(`${out}/state.json`, state);
 
 const newKey = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: repo.split('/')[1], description: '일기장 글쓰기', target_name: owner, expires_in: '366', contents: 'write', issues: 'write' })}`;
 await mkdir(`${out}/write`, { recursive: true });
